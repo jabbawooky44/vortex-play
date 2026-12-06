@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slime Clicker</title>
+
+<!-- =====================================================================
+     LE JEU. Ce fichier contient l'apparence (style), la page (body)
+     et le jeu (script). La page d'accueil du site est dans index.html.
+     Pour modifier le jeu, commence par "1. RÉGLAGES" dans le script,
+     plus bas : tu peux tout y changer sans rien casser.
+     ===================================================================== -->
+
+<style>
+  /* ----- COULEURS : change ces 5 valeurs pour changer tout le look ----- */
+  :root {
+    --fond: #14121f;
+    --carte: #211d33;
+    --accent: #ffb703;
+    --texte: #f2efff;
+    --discret: #9a94b8;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 16px 16px 48px;
+    background: var(--fond);
+    color: var(--texte);
+    font-family: system-ui, sans-serif;
+    text-align: center;
+  }
+
+  main { max-width: 520px; margin: 0 auto; }
+
+  #retour {
+    display: inline-block;
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--carte);
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 700;
+  }
+  .haut { text-align: left; }
+
+  h1 { margin: 0; font-size: 2rem; }
+  .auteur { margin: 4px 0 24px; color: var(--discret); }
+
+  .compteur { font-size: 2.4rem; font-weight: 700; color: var(--accent); }
+  .rythme { color: var(--discret); margin-bottom: 16px; }
+
+  #gros-bouton {
+    font-size: 6rem;
+    width: 180px;
+    height: 180px;
+    border: none;
+    border-radius: 50%;
+    background: var(--carte);
+    cursor: pointer;
+    transition: transform 0.05s;
+    touch-action: manipulation;   /* évite le zoom quand on tape vite sur téléphone */
+  }
+  #gros-bouton:active { transform: scale(0.92); }
+
+  h2 { margin: 32px 0 12px; font-size: 1.1rem; color: var(--discret); }
+
+  .amelioration {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 12px;
+    border: 2px solid transparent;
+    border-radius: 12px;
+    background: var(--carte);
+    color: var(--texte);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .amelioration:disabled { opacity: 0.45; cursor: not-allowed; }
+  .amelioration:not(:disabled):hover { border-color: var(--accent); }
+  .amelioration .icone { font-size: 1.8rem; }
+  .amelioration .infos { flex: 1; }
+  .amelioration .detail { color: var(--discret); font-size: 0.85rem; }
+  .amelioration .nombre { font-size: 1.3rem; font-weight: 700; }
+
+  #recommencer {
+    margin-top: 32px;
+    padding: 10px 14px;
+    border: 1px solid var(--discret);
+    border-radius: 8px;
+    background: none;
+    color: var(--discret);
+    font: inherit;
+    cursor: pointer;
+  }
+</style>
+</head>
+
+<body>
+<main>
+  <div class="haut"><a id="retour" href="index.html">← Accueil</a></div>
+
+  <h1 id="titre"></h1>
+  <p class="auteur" id="auteur"></p>
+
+  <div class="compteur" id="compteur"></div>
+  <div class="rythme" id="rythme"></div>
+
+  <button id="gros-bouton" aria-label="Cliquer"></button>
+
+  <h2>Améliorations</h2>
+  <div id="boutique"></div>
+
+  <button id="recommencer">Recommencer à zéro</button>
+</main>
+
+<script>
+// =====================================================================
+// 1. RÉGLAGES — tu peux tout changer ici sans rien casser.
+//    Après chaque changement : enregistre, puis recharge la page.
+// =====================================================================
+const CONFIG = {
+  pseudo: "Jérémy",              // ton nom ou ton pseudo
+  titre: "Slime Clicker",        // le nom du jeu
+  emoji: "🟢",                   // ce qu'on clique
+  monnaie: "gouttes",            // ce qu'on gagne
+  gainParClic: 1,                // combien on gagne à chaque clic
+  hausseDesPrix: 1.15,           // 1.15 = chaque achat coûte 15 % de plus
+
+  // Chaque ligne = une amélioration. Copie une ligne pour en ajouter une.
+  ameliorations: [
+    { nom: "Petit slime",    emoji: "🫧", prix: 15,    parSeconde: 0.5 },
+    { nom: "Seau magique",   emoji: "🪣", prix: 100,   parSeconde: 3 },
+    { nom: "Grotte humide",  emoji: "🕳️", prix: 600,   parSeconde: 15 },
+    { nom: "Usine à slimes", emoji: "🏭", prix: 4000,  parSeconde: 80 },
+    { nom: "Roi slime",      emoji: "👑", prix: 30000, parSeconde: 500 },
+  ],
+};
+
+// =====================================================================
+// 2. L'ÉTAT DU JEU — ce que le jeu doit retenir.
+// =====================================================================
+let etat = {
+  total: 0,                                   // combien de monnaie on a
+  possedes: CONFIG.ameliorations.map(() => 0) // combien de chaque amélioration
+};
+
+// Sauvegarde dans le navigateur (elle reste même si on ferme la page).
+const CLE_SAUVEGARDE = "mon-jeu-sauvegarde";
+
+function sauvegarder() {
+  try {
+    localStorage.setItem(CLE_SAUVEGARDE, JSON.stringify(etat));
+  } catch (erreur) {
+    // Si le navigateur refuse la sauvegarde, le jeu continue quand même.
+  }
+}
+
+function charger() {
+  try {
+    const texte = localStorage.getItem(CLE_SAUVEGARDE);
+    if (!texte) return;
+    const sauvegarde = JSON.parse(texte);
+    etat.total = Number(sauvegarde.total) || 0;
+    CONFIG.ameliorations.forEach((_, i) => {
+      etat.possedes[i] = Number(sauvegarde.possedes && sauvegarde.possedes[i]) || 0;
+    });
+  } catch (erreur) {
+    // Sauvegarde illisible : on repart de zéro.
+  }
+}
+
+// =====================================================================
+// 3. LES CALCULS
+// =====================================================================
+
+// Prix actuel d'une amélioration : il monte à chaque achat.
+function prixActuel(i) {
+  const base = CONFIG.ameliorations[i].prix;
+  return Math.floor(base * Math.pow(CONFIG.hausseDesPrix, etat.possedes[i]));
+}
+
+// Ce que toutes les améliorations rapportent par seconde.
+function gainParSeconde() {
+  let somme = 0;
+  CONFIG.ameliorations.forEach((amelioration, i) => {
+    somme += amelioration.parSeconde * etat.possedes[i];
+  });
+  return somme;
+}
+
+// Affiche un nombre proprement : 12500 devient "12 500".
+function joli(nombre) {
+  return Math.floor(nombre).toLocaleString("fr-FR");
+}
+
+// =====================================================================
+// 4. LES ACTIONS DU JOUEUR
+// =====================================================================
+function cliquer() {
+  etat.total += CONFIG.gainParClic;
+  afficher();
+}
+
+function acheter(i) {
+  const prix = prixActuel(i);
+  if (etat.total < prix) return;   // pas assez : on ne fait rien
+  etat.total -= prix;
+  etat.possedes[i] += 1;
+  afficher();
+  sauvegarder();
+}
+
+function recommencer() {
+  if (!confirm("Tout effacer et recommencer ?")) return;
+  etat.total = 0;
+  etat.possedes = CONFIG.ameliorations.map(() => 0);
+  afficher();
+  sauvegarder();
+}
+
+// =====================================================================
+// 5. L'AFFICHAGE — on met à jour ce qu'on voit à l'écran.
+// =====================================================================
+const boutonsBoutique = [];
+
+function construirePage() {
+  document.title = CONFIG.titre;
+  document.getElementById("titre").textContent = CONFIG.titre;
+  document.getElementById("auteur").textContent = "Un jeu de " + CONFIG.pseudo;
+  document.getElementById("gros-bouton").textContent = CONFIG.emoji;
+  document.getElementById("gros-bouton").addEventListener("click", cliquer);
+  document.getElementById("recommencer").addEventListener("click", recommencer);
+
+  // La boutique : un bouton par amélioration.
+  const boutique = document.getElementById("boutique");
+  CONFIG.ameliorations.forEach((amelioration, i) => {
+    const bouton = document.createElement("button");
+    bouton.className = "amelioration";
+    bouton.innerHTML =
+      '<span class="icone"></span>' +
+      '<span class="infos"><div class="nom"></div><div class="detail"></div></span>' +
+      '<span class="nombre"></span>';
+    bouton.querySelector(".icone").textContent = amelioration.emoji;
+    bouton.querySelector(".nom").textContent = amelioration.nom;
+    bouton.addEventListener("click", () => acheter(i));
+    boutique.appendChild(bouton);
+    boutonsBoutique.push(bouton);
+  });
+}
+
+function afficher() {
+  document.getElementById("compteur").textContent =
+    joli(etat.total) + " " + CONFIG.monnaie;
+  document.getElementById("rythme").textContent =
+    gainParSeconde().toLocaleString("fr-FR") + " par seconde";
+
+  boutonsBoutique.forEach((bouton, i) => {
+    const amelioration = CONFIG.ameliorations[i];
+    const prix = prixActuel(i);
+    bouton.querySelector(".detail").textContent =
+      joli(prix) + " " + CONFIG.monnaie + " · +" +
+      amelioration.parSeconde.toLocaleString("fr-FR") + "/s";
+    bouton.querySelector(".nombre").textContent = etat.possedes[i];
+    bouton.disabled = etat.total < prix;
+  });
+}
+
+// =====================================================================
+// 6. LE DÉMARRAGE
+// =====================================================================
+charger();
+construirePage();
+afficher();
+
+// 10 fois par seconde, on ajoute un dixième du gain par seconde.
+setInterval(() => {
+  etat.total += gainParSeconde() / 10;
+  afficher();
+}, 100);
+
+// Sauvegarde automatique toutes les 5 secondes.
+setInterval(sauvegarder, 5000);
+</script>
+</body>
+</html>
